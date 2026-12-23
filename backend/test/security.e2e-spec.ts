@@ -87,6 +87,20 @@ describe('Seguridad de la API (e2e)', () => {
   it('los estudiantes de una tutoría no se ven sin sesión', () =>
     request(app.getHttpServer()).get('/tutorias/1/students').expect(401));
 
+  it('una calificación fuera de 1 a 5 responde 400', () =>
+    request(app.getHttpServer())
+      .post('/tutorias/1/rate-student')
+      .set('Cookie', tutorCookie)
+      .send({ studentId: 1, rating: 999 })
+      .expect(400));
+
+  it('pedir muchos correos de recuperación responde 429', async () => {
+    const pedir = () =>
+      request(app.getHttpServer()).post('/auth/forgot-password').send({ email: 'nadie@tutorhub.dev' });
+    for (let i = 0; i < 3; i++) await pedir().expect(200);
+    await pedir().expect(429);
+  });
+
   it('el login con Google sin configurar responde 503', () =>
     request(app.getHttpServer()).get('/auth/google').expect(503));
 });

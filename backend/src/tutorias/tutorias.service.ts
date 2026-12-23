@@ -594,6 +594,12 @@ El estudiante ${studentProfile.user.full_name} (${studentProfile.user.email}) te
     if (!session) throw new NotFoundException('Tutoría no encontrada');
     if (session.tutor.userId !== tutorUserId) throw new ForbiddenException('No autorizado');
 
+    // Solo se califica a quien reservó esta tutoría: sin esto el tutor podría puntuar a cualquier estudiante.
+    const booking = await this.prisma.booking.findFirst({
+      where: { sessionId, studentProfileId: studentId },
+    });
+    if (!booking) throw new ForbiddenException('El estudiante no tiene una reserva en esta tutoría');
+
     // Usa el id del perfil de tutor (no el userId)
     await this.prisma.studentRating.upsert({
       where: {
