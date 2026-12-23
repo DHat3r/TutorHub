@@ -15,6 +15,7 @@ import {
 import { TutoriasService } from './tutorias.service';
 import { CreateTutoriaDto } from './dto/create-tutoria.dto';
 import { UpdateTutoriaDto } from './dto/update-tutoria.dto';
+import { RateStudentDto } from './dto/rate-student.dto';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { TutoringSession } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -159,14 +160,13 @@ async getRecommended(@GetUser() user: { id: number }) {
   @UseGuards(JwtAuthGuard)
   @Post(':id/rate-student')
   async rateStudent(
-    @Param('id') id: string,
-    @Body('studentId') studentId: number,
-    @Body('rating') rating: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() { studentId, rating }: RateStudentDto,
     @Req() req: any
   ) {
     // req.user.id debe ser el id del usuario autenticado (tutor)
     return this.tutoriasService.rateStudent(
-      Number(id),
+      id,
       studentId,
       rating,
       req.user.id

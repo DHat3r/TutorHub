@@ -12,6 +12,7 @@ import {
   HttpCode, 
 } from '@nestjs/common';
 import { Response, Request } from 'express';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { RegisterDto, Role } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -35,10 +36,16 @@ const cookieOptions = {
   maxAge: 24 * 60 * 60 * 1000, // 1 día
 };
 
+// Topes por IP. El login además bloquea la cuenta tras 5 fallos (AuthService).
+const LOGIN_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+const MAIL_LIMIT = { default: { limit: 3, ttl: 10 * 60_000 } };
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle(LOGIN_LIMIT)
   @Post('register')
   async register(
     @Body() dto: RegisterDto,
@@ -52,6 +59,8 @@ export class AuthController {
     throw new Error('Error durante el registro');
   }
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle(LOGIN_LIMIT)
   @Post('login')
   async login(
     @Body() dto: LoginDto,
@@ -72,6 +81,8 @@ export class AuthController {
   }
 
 // este es para solicitar el correo
+  @UseGuards(ThrottlerGuard)
+  @Throttle(MAIL_LIMIT)
   @Post('forgot-password')
   @Public()
   @HttpCode(200)
@@ -84,6 +95,8 @@ export class AuthController {
   }
 
 //este para resetear la contraseña
+@UseGuards(ThrottlerGuard)
+@Throttle(LOGIN_LIMIT)
 @Post('reset-password')
 @Public()
 async resetPassword(@Body() body: ResetPasswordDto) {
@@ -177,8 +190,10 @@ async resetPassword(@Body() body: ResetPasswordDto) {
     }
   }
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle(MAIL_LIMIT)
   @Post('resend-verification')
-  async resendVerificationEmail(@Body('email') email: string) {
+  async resendVerificationEmail(@Body() { email }: ForgotPasswordDto) {
     await this.authService.resendVerificationEmail(email);
     return { message: 'Se ha reenviado un nuevo enlace de verificación.' };
   }

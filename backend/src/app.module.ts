@@ -10,6 +10,7 @@ import { BookingsModule } from './bookings/bookings.module';
 import { CoursesModule } from './courses/courses.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { MailerModule } from '@nestjs-modules/mailer';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 @Module({
   imports: [
@@ -35,6 +36,9 @@ import { MailerModule } from '@nestjs-modules/mailer';
         };
       },
     }),
+
+    // Contadores en memoria; cada endpoint sensible activa ThrottlerGuard con su propio límite.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 20 }]),
 
     PrismaModule,
     AuthModule,

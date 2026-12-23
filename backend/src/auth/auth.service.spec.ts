@@ -85,6 +85,27 @@ describe('AuthService', () => {
     });
   });
 
+  describe('resetPassword', () => {
+    it('no permite reutilizar el enlace después de cambiar la contraseña', async () => {
+      const user = { id: 1, email: 'ana@test.dev', password: 'hash-viejo' };
+      prisma.user.findUnique.mockImplementation(async () => user);
+      prisma.user.update.mockImplementation(async ({ data }) => Object.assign(user, data));
+      await service.forgotPassword(user.email);
+      jwt.verify.mockReturnValue(jwt.sign.mock.calls[0][0]);
+
+      await service.resetPassword('t', 'nueva-clave');
+      await expect(service.resetPassword('t', 'otra-clave')).rejects.toThrow('inválido');
+    });
+  });
+
+  describe('verifyEmailToken', () => {
+    it('rechaza un token que no es de verificación', async () => {
+      jwt.verify.mockReturnValue({ sub: 1 });
+      await expect(service.verifyEmailToken('t')).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('assignRole', () => {
     it('crea el perfil de tutor y devuelve un token con el rol nuevo', async () => {
       prisma.user.update.mockResolvedValue({ id: 3, email: 'x@test.dev', role: 'TUTOR' });

@@ -8,8 +8,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto, Role } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import { MailerService } from '@nestjs-modules/mailer';
+
+/** Resumen del hash actual de la contraseña, para invalidar enlaces de reset ya usados. */
+const passwordFingerprint = (hash: string | null): string =>
+  createHash('sha256').update(hash ?? '').digest('hex').slice(0, 16);
 
 @Injectable()
 export class AuthService {
@@ -68,7 +73,7 @@ export class AuthService {
     }
 
     const verificationToken = this.jwt.sign(
-      { userId: user.id },
+      { userId: user.id, purpose: 'verify-email' },
       { expiresIn: '1d', secret: process.env.JWT_SECRET },
     );
 
@@ -178,7 +183,7 @@ export class AuthService {
     if (!user) return; // Por seguridad, no informamos si no existe
 
     const token = this.jwt.sign(
-      { email },
+      { email, pwd: passwordFingerprint(user.password) },
       { expiresIn: '15m', secret: process.env.JWT_FORGOT_PASSWORD }
     );
 
@@ -228,6 +233,11 @@ export class AuthService {
       throw new Error('Usuario no encontrado.');
     }
 
+    // Al cambiar la contraseña cambia la huella, así el enlace sirve una sola vez.
+    if (payload.pwd !== passwordFingerprint(user.password)) {
+      throw new Error('El token es inválido o ha expirado.');
+    }
+
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     await this.prisma.user.update({
@@ -241,6 +251,8 @@ export class AuthService {
   async verifyEmailToken(token: string) {
     try {
       const payload = this.jwt.verify(token, { secret: process.env.JWT_SECRET });
+      // Comparte secreto con el token de sesión: el propósito impide usar uno en lugar del otro.
+      if (payload.purpose !== 'verify-email') throw new Error('Propósito inválido');
       await this.prisma.user.update({
         where: { id: payload.userId },
         data: { email_verified: true },
@@ -259,7 +271,7 @@ export class AuthService {
     if (user.email_verified) return;
 
     const verificationToken = this.jwt.sign(
-      { userId: user.id },
+      { userId: user.id, purpose: 'verify-email' },
       { expiresIn: '1d', secret: process.env.JWT_SECRET },
     );
 
